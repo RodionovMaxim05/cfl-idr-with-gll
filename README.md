@@ -13,7 +13,7 @@ This project implements approximation techniques based on the research paper ["C
 To evaluate these methods, two implementations with different algorithmic approaches were developed:
 
 - **Kotlin implementation (this repository):** Uses an explicit graph-traversal approach with the GLL-based CFL reachability solver from [UCFS](https://github.com/FormalLanguageConstrainedPathQuerying/UCFS).
-- **C implementation ([`cfl-idr-with-la`](https://github.com/RodionovMaxim05/cfl-idr-with-la)):** Uses a linear-algebra-based approach with [the CFL reachability solver from LAGraph](https://github.com/SparseLinearAlgebra/LAGraph/blob/homka122/all_algorithms_benchmark/include/LAGraphX.h#L1117).
+- **C implementation ([`cfl-idr-with-la`](https://github.com/RodionovMaxim05/cfl-idr-with-la)):** Uses a linear-algebra-based approach with [the CFL reachability solver from LAGraph](https://github.com/RodionovMaxim05/LAGraph/blob/cfl-idr-optimization/include/LAGraphX.h#L1746).
 
 ### Supported Grammars
 
@@ -255,15 +255,15 @@ Methods (`DEF`, `PAR`, `PAR2E`, etc.) represent high-level algorithms designed f
 
 The structural composition of each method, specifying which grammars it executes and its iteration pattern, is defined as follows:
 
-| Method     | Composition                                                              |
-|------------|--------------------------------------------------------------------------|
-| `DEF`      | 2\*`default_grammar`                                                             |
-| `PAR`      | 2\*`parity_grammar`                                                              |
-| `PAR2`     | 2\*`parity2_grammar`                                                             |
-| `PARUnl`   | 2\*`parity_grammar` + `project_grammar`                                                  |
-| `PARErase` | 2\*`parity_grammar`​ + `exclude_grammar` \* $n_b$                                         |
-| `PAR2E`    | 2\*`se_grammar`                                                                  |
-| `COM`      | 2\*`se_grammar` + `project_grammar` + `exclude_grammar` \* $n_b$                                 |
+| Method     | Composition                                                          |
+|------------|----------------------------------------------------------------------|
+| `DEF`      | 2\*`default_grammar`                                                 |
+| `PAR`      | 2\*`parity_grammar`                                                  |
+| `PAR2`     | 2\*`parity2_grammar`                                                 |
+| `PARUnl`   | 2\*`parity_grammar` + `project_grammar`                              |
+| `PARErase` | 2\*`parity_grammar`​ + `exclude_grammar` \* $n_b$                     |
+| `PAR2E`    | 2\*`se_grammar`                                                      |
+| `COM`      | 2\*`se_grammar` + `project_grammar` + `exclude_grammar` \* $n_b$     |
 | `PARD`     | `PAR`, then `DEF` \* $n_{uncertain}$                                 |
 | `COMD`     | `COM`, then `DEF` \* $n_{uncertain}$, then `COM` \* $n_{uncertain}'$ |
 
@@ -308,55 +308,21 @@ The following charts compare the execution times across the Go, Kotlin, and C im
 | **Grammar `COM`:**                                              | **Grammar `COMD`:**                                           |
 | <img alt="COM" src="benchmark/results/taint/all_time_comparison.png">          | <img alt="COMD" src="benchmark/results/taint/on-demand_time_comparison.png"> |
 
-#### Baseline Comparison (Kotlin and C vs Go)
+#### Performance Comparison Across Implementations
 
-Both newly developed implementations significantly outperform the reference Go baseline:
+Both newly developed implementations significantly outperform the reference Go baseline, while C also consistently outperforms Kotlin across all grammars:
 
 - **C vs Go:** The C implementation outperforms Go across all grammars, achieving an average speedup of 17.8×, with speedups ranging from 8× (`COMD`) to 38× (`PAR2`).
 - **Kotlin vs Go:** The Kotlin implementation achieves an average speedup of 12.4× over Go across all grammars, with speedups ranging from 1.4× (`PARUnl`) to 34× (`PAR2`).
-
-#### Algorithmic and Architectural Analysis (Kotlin vs C)
-
-Neither implementation dominates universally. The relative performance of the C (matrix-based) and Kotlin (GLL-based) implementations is driven by the interaction between grammar complexity, iteration patterns, and solver architecture.
-
-##### C Limitation: Grammar Size
-
-The performance of the C implementation is directly determined by the number of rules in the grammar passed to the CFL reachability solver, as the computational complexity of each iteration step scales with grammar size. In the matrix-based solver, matrix multiplication operations are executed for each grammar rule; thus, execution time per iteration accumulates proportionally to the rule count.
-
-The individual grammars used across all methods and their resulting rule counts in the C implementation are as follows:
-
-| Grammar           | Standart number of rules in C implementation |
-|-------------------|----------------------------------------------|
-| `project_grammar` | 8                                            |
-| `default_grammar` | 10                                           |
-| `parity_grammar`  | 21                                           |
-| `parity2_grammar` | 71                                           |
-| `exclude_grammar` | 81                                           |
-| `se_grammar`      | 1428                                         |
+- **C vs Kotlin:** The C implementation also outperforms Kotlin across every grammar, achieving an average speedup of 29.4×, with speedups ranging from 1.8× (`PARD`) to 88.5× (`COM`).
 
 ##### Kotlin Limitation: UCFS Descriptor Equality
 
 The primary performance limitation of the Kotlin implementation stems from inefficient equality comparisons within UCFS. During parse forest construction and traversal, the solver frequently compares complex derivation structures. This issue manifests most severely in grammars producing large intermediate structures (`PARUnl`, multi-pass variants) but affects all grammars on sufficiently large inputs.
 
-##### Where C Leads
-
-C implementation leads in methods characterized by low grammar complexity and computations that naturally reduce to sparse matrix operations:
-
-- **`PAR` & `PAR2`:** The `PAR` (C advantage: 1.8×) and `PAR2` (1.2×) methods benefit directly from the efficiency of the GraphBLAS library.
-- **`PARUnl`:** C shows the greatest advantage in `PARUnl` (21×). This method adds the `project_grammar` pass (8 rules). Furthermore, the Kotlin implementation handles the `project_grammar` less efficiently than others due to the large number of descriptors it generates.
-- **`COM`:** While the `COM` method (C advantage: 4.1×) is faster overall in C, this advantage is largely driven by measurements using the droidkongfu graph; the combined grammar cost of `se_grammar` + `project_grammar` + `exclude_grammar` remains high regardless.
-
-##### Where Kotlin Leads
-
-Kotlin implementation leads in methods that employ complex grammars, involve multiple traversals of bracket labels, or require pairwise refinement of results:
-
-- **`PARErase` & `PARD`:** For methods like `PARErase` and `PARD`, Kotlin's advantage stems from the fact that extracting edges from path-finding results is a resource-intensive operation for GraphBLAS in C. The `PARErase` method (Kotlin advantage: 1.3×) executes the `parity_grammar` once for each bracket label (a total of $n_b$ times). The `PARD` method (1.5×) executes its grammar independently for each query node pair ($n_{uncertain}$ times).
-- **`COMD`:** The `COMD` method (Kotlin advantage: 1.2×) similarly executes its grammars independently for each query node pair. Kotlin handles iterations for each pair more efficiently than C.
-- **`PAR2E`:** The `PAR2E` method (Kotlin advantage: 1.3×) uses the `se_grammar` — the most computationally expensive of the individual grammars — where the structural overhead inherent to GraphBLAS matrices outweighs the performance gains.
-
 ##### Summary
 
-The overall performance ranking thus depends on method structure: C leads on low-rule, matrix-friendly single-pass methods; Kotlin leads on high-iteration or per-pair methods; Go consistently finishes last.
+The overall performance ranking is thus consistent regardless of method structure: C leads across all grammars, Kotlin consistently places second, and Go finishes last.
 
 #### Performance Hierarchy
 
@@ -366,7 +332,7 @@ grammar. The total execution time follows these sequences (from fastest to slowe
 
 | Implementation    | Runtime Hierarchy (From Fast to Slow)                                      |
 |-------------------|----------------------------------------------------------------------------|
-| **C (GraphBLAS)** | `PAR` → `PARUnl` → `PAR2` → `PARErase` → `PARD` → `PAR2E` → `COM` → `COMD` |
+| **C (GraphBLAS)** | `PAR` → `PARUnl` → `PAR2` → `PAR2E` → `PARErase` → `COM` → `PARD` → `COMD` |
 | **Kotlin (GLL)**  | `PAR` → `PAR2` → `PARErase` → `PARD` → `PAR2E` → `PARUnl` → `COM` → `COMD` |
 | **Go (Original)** | `PAR` → `PARUnl` → `PARErase` → `PAR2` → `PARD` → `PAR2E` → `COM` → `COMD` |
 
@@ -412,23 +378,22 @@ The comparison was conducted on the [`taint_additional dataset`](benchmark/taint
 
 #### Go Implementation Limits
 
-The Go implementation completed successfully only on 4 benchmarks: 2 benchmarks with the `PAR` method for scipiex and simhosy, where it significantly loses to other implementations (the Kotlin implementation wins by 87× and 81×, while the C implementation wins by 58× and 48×, respectively) and with `PARUnl` on the same graphs, where it significantly loses to the C implementation (the losses are 69× and 56×).
+The Go implementation completed successfully only on 4 benchmarks: 2 benchmarks with the `PAR` method for scipiex and simhosy, where it significantly loses to other implementations (the Kotlin implementation wins by 87× and 81×, while the C implementation wins by 1822× and 624×, respectively) and with `PARUnl` on the same graphs, where it significantly loses to the C implementation (the losses are 2826× and 792×).
 
 #### C vs Kotlin analysis
 
-On the larger taint_additional dataset, both implementations encounter scalability limits — `OOM` and `T/O` failures become frequent, especially on skullkey and phospy. The grammar-complexity-driven pattern from taint holds and becomes more pronounced:
+On the larger taint_additional dataset, the scalability gap between the two implementations becomes pronounced: C completes 28 of 32 benchmarks with no `OOM` failures and times out only on skullkey for the four heaviest grammars (`PARErase`, `COM`, `PARD`, `COMD`), whereas Kotlin completes only 12 benchmarks (19 `T/O` and 1 `OOM`) and fails on skullkey across all grammars. Moreover, C outperforms Kotlin on every benchmark where both complete:
 
-- **`PARUnl`**: C completes on all three feasible graphs (phospy in 3087s, scipiex in 69s, simhosy in 31s), while Kotlin times out on all of them.
-- **`PAR2E` & `COM`**: C completes scipiex and simhosy for `PAR2E` 1.9 and 1.04 times faster, respectively, while simhosy completes for `COM` (Kotlin timeouts).
-- **`PAR`**: C is faster on phospy (1.1×), but slower on scipiex (1.5×) and simhosy (1.65×). Although the `parity` grammar is cheap for both implementations, profiling of the C implementation on scipiex and simhosy reveals that, alongside the edge extraction overhead discussed earlier, a notable portion of execution time is spent on thread management, suggesting that the parallelism overhead of GraphBLAS becomes more pronounced on graphs of this size. For phospy, the larger graph size likely means that the computational work per iteration is sufficient to amortise these overheads, which may explain C's slight advantage there.
-- **`PAR2`, `PARErase`, `PARD`**: For all three methods, Kotlin outperforms C on graphs where both complete.
-- **`COMD`**: Neither implementation completes any graph.
+- **`PAR`, `PAR2`, `PAR2E`**: C completes all four graphs (including skullkey in 110.3s, 207.4s, and 585.3s, respectively, where Kotlin times out). On overlapping graphs, C outperforms Kotlin by 168.9× (phospy), 20.8× (scipiex), and 7.7× (simhosy) for `PAR`; by 663.4×, 47.6×, and 19.4× for `PAR2`; and by 166.2× (scipiex) and 74.2× (simhosy) for `PAR2E` (where Kotlin times out on phospy).
+- **`PARUnl`**: C completes all four graphs, while Kotlin times out on all of them.
+- **`PARErase` & `PARD`**: Both implementations time out on skullkey, while C completes phospy and outperforms Kotlin on scipiex and simhosy by 20.0× and 28.2× for `PARErase`, and by 3.4× and 6.5× for `PARD`.
+- **`COM` & `COMD`**: C completes phospy, scipiex, and simhosy for both grammars and times out only on skullkey, whereas Kotlin times out on all four graphs.
 
 #### Performance Hierarchy (only for successful measurements)
 
 | Implementation    | Runtime Hierarchy (From Fast to Slow)                                      |
 |-------------------|----------------------------------------------------------------------------|
-| **C (GraphBLAS)** | `PAR` → `PARUnl` → `PAR2` → `PAR2E` → `PARD` → `PARErase` → `COM` → `COMD` |
+| **C (GraphBLAS)** | `PAR` → `PARUnl` → `PAR2` → `PAR2E` → `COM` → `PARErase` → `PARD` → `COMD` |
 | **Kotlin (GLL)**  | `PAR` → `PAR2` → `PAR2E` → `PARErase` → `PARD` → `PARUnl`/`COM` → `COMD`   |
 
 #### Accuracy of approximations
@@ -441,14 +406,14 @@ On the larger taint_additional dataset, both implementations encounter scalabili
 |--------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
 | **Graph `phospy`:**                                                                              | **Graph `scipiex`:**                                                                             |
 | <img alt="phospy" src="benchmark/results/taint_additional/application/graph_phospy_time_comparison.png">   | <img alt="scipiex" src="benchmark/results/taint_additional/application/graph_scipiex_time_comparison.png"> |
-| **Graph `simhosy`:**                                                                             |                                                                                                  |
-| <img alt="simhosy" src="benchmark/results/taint_additional/application/graph_simhosy_time_comparison.png"> |                                                                                                  |
+| **Graph `simhosy`:**                                                                             | **Graph `skullkey`:**                                                                            |
+| <img alt="simhosy" src="benchmark/results/taint_additional/application/graph_simhosy_time_comparison.png"> | <img alt="simhosy" src="benchmark/results/taint_additional/application/graph_skullkey_time_comparison.png"> |
 
 ### Summary and Conclusions
 
-1. **C vs Go:** The C implementation outperforms (19.6×) Go across all eight methods on the datasets considered. The advantage is largest for low-rule grammars, where GraphBLAS sparse matrix operations provide the greatest relative benefit over Go.
+1. **C vs Go:** The C implementation outperforms Go across all eight methods on the datasets considered, achieving an average speedup of 215.2× across the 91 benchmarks where both implementations succeed.
 2. **Kotlin vs Go:** The Kotlin GLL-based implementation provides an average speedup (13.9×) over Go in benchmarks where both implementations succeed.
-3. **C vs Kotlin:** Neither implementation dominates universally. C leads on methods with small grammars (`PAR`, `PAR2`, `PARUnl`), with the largest gap on `PARUnl` (21×). Kotlin leads on methods dominated by high per-label (`PARErase`) or per-pair iteration (`PARD`, `COMD`) and in `PAR2E` on small graphs.
+3. **C vs Kotlin:** The C implementation outperforms Kotlin across all eight grammars and on every benchmark where both succeed (100 of 120), achieving an average speedup of 26.9×, with per-grammar average speedups ranging from 3.2× (`PARD`) to 59.5× (`PAR2`). On `taint_additional`, C also completes 16 benchmarks where Kotlin fails due to `T/O` or `OOM` (including all feasible graphs for `PARUnl`, `COM`, and `COMD`).
 4. **Correctness preserved:** Identical approximation results in all implementations confirm the semantic accuracy of the implemented approaches.
 
 <!-- ## Data set analysis
