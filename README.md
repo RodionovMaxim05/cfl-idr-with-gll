@@ -128,11 +128,6 @@ java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parity -q -o result
 java -jar build/libs/cfl-idr-with-gll-all.jar -valueflow graph.dot parity
 ```
 
-By default, the CLI reports only the count for the under-approximation.
-With `-under-paths`, the result file ends with an `Under approximation path list:`
-section containing one `source target` pair per line. This also applies to
-`parityD` and `on-demand`. Quiet mode (`-q`) suppresses all pair lists.
-
 ### API Integration
 
 ```kotlin
