@@ -118,12 +118,20 @@ java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parity
 # Analysis with parity k=3 and custom output
 java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parityK 3 -o taint-out
 
+# Append the source and target of each under-approximation pair
+java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parity -under-paths
+
 # Quiet mode (disable path recording)
 java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parity -q -o result
 
 # Value-flow analysis with parity grammar
 java -jar build/libs/cfl-idr-with-gll-all.jar -valueflow graph.dot parity
 ```
+
+By default, the CLI reports only the count for the under-approximation.
+With `-under-paths`, the result file ends with an `Under approximation path list:`
+section containing one `source target` pair per line. This also applies to
+`parityD` and `on-demand`. Quiet mode (`-q`) suppresses all pair lists.
 
 ### API Integration
 
