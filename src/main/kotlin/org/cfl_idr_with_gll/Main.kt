@@ -1,8 +1,10 @@
 package org.cfl_idr_with_gll
 
 import org.cfl_idr_with_gll.graph.removeValueflowUnreachable
+import org.cfl_idr_with_gll.models.Path
 import org.ucfs.input.DotParser
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Main entry point for the CFL reachability analysis tool.
@@ -23,6 +25,7 @@ import java.io.File
  *
  * ## Options
  * - `-o <path>`: Specify output file or directory (default: `src/main/resources/taint`)
+ * - `-under-paths`: Append under-approximation pairs unless quiet mode is enabled
  * - `-q`: Quiet mode - suppress detailed path output in results
  * - `valueflow`: Enable value-flow specific optimizations and constraints (`{s | s = [i ∗ ]i}`)
  *
@@ -54,6 +57,7 @@ object Main {
 	 *   - `input.dot`: Path to input file (required)
 	 *   - `grammar`: Grammar type (required)
 	 *   - `-o <path>`: Output path (optional)
+	 *   - `-under-paths`: Include under-approximation pairs (optional)
 	 *   - `-q`: Quiet mode (optional)
 	 *   - `-valueflow`: Value-flow filtering
 	 *   - For `parityK` grammar: additional integer parameter k
@@ -69,6 +73,7 @@ object Main {
 		var onDemand = false
 		var parityD = false
 		var quiet = false
+		var listUnderPaths = false
 		var valueflow = false
 
 		var i = 0
@@ -81,6 +86,10 @@ object Main {
 
 				"-q" -> {
 					quiet = true
+				}
+
+				"-under-paths" -> {
+					listUnderPaths = true
 				}
 
 				"-valueflow" -> {
@@ -167,6 +176,7 @@ object Main {
 				outputFile.appendText(buildString {
 					overPaths.forEach { append("\t${it.source} ${it.target}\n") }
 				})
+				if (listUnderPaths) appendUnderPaths(outputFile, underPaths)
 			}
 
 			println("Analysis completed. Results written to ${outputFile.absolutePath}")
@@ -181,8 +191,18 @@ object Main {
 			outputFile.appendText(buildString {
 				onDemandPaths.forEach { append("\t${it.source} ${it.target}\n") }
 			})
+			if (listUnderPaths) appendUnderPaths(outputFile, underPaths)
 		}
 
 		println("On-demand refinement completed. Results written to ${outputFile.absolutePath}")
+	}
+
+	private fun <V> appendUnderPaths(output: File, paths: Iterable<Path<V>>) {
+		FileOutputStream(output, true).bufferedWriter().use { writer ->
+			writer.write("\nUnder approximation path list:\n")
+			for (path in paths) {
+				writer.write("\t${path.source} ${path.target}\n")
+			}
+		}
 	}
 }

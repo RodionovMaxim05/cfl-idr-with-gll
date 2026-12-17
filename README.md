@@ -118,6 +118,9 @@ java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parity
 # Analysis with parity k=3 and custom output
 java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parityK 3 -o taint-out
 
+# Append the source and target of each under-approximation pair
+java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parity -under-paths
+
 # Quiet mode (disable path recording)
 java -jar build/libs/cfl-idr-with-gll-all.jar graph.dot parity -q -o result
 
